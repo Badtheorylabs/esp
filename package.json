@@ -1,0 +1,26 @@
+{
+  "name": "esp-poc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Stateful, event-driven screen perception for text-only agents",
+  "main": "./src/esp/index.mjs",
+  "exports": {
+    ".": "./src/esp/index.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:unit": "node --test tests/agent.test.mjs tests/events.test.mjs tests/geometry.test.mjs tests/models.test.mjs tests/ocr.test.mjs tests/perception.test.mjs tests/pixels.test.mjs tests/session.test.mjs tests/skeleton.test.mjs",
+    "demo": "node src/examples/upload-perception.mjs",
+    "agent": "node src/examples/upload-agent.mjs",
+    "demo:legacy": "node src/poc/run_perception.mjs",
+    "agent:legacy": "node src/poc/run_agent.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.61.1",
+    "pngjs": "^7.0.0"
+  }
+}

@@ -1,0 +1,29 @@
+node_modules/
+.DS_Store
+**/.DS_Store
+
+# Generated experiment artifacts
+experiments/results/esp/
+experiments/results/**/*.webm
+experiments/results/**/*.mp4
+experiments/results/**/*.wav
+experiments/results/**/*.log
+
+# Generated launch media and captured frames
+launch/out/
+launch/frames/
+launch/frames_*/
+
+# TeX intermediates
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.synctex.gz
+
+# Local environment and editor files
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/

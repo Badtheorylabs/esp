@@ -1,0 +1,20 @@
+\section{Hypotheses}
+\label{sec:hypotheses}
+
+Stated before implementation, each falsifiable, each with a number, none supported by evidence we currently possess. They are ordered so that the cheapest-to-test and most load-bearing come first.
+
+\paragraph{H1 --- Sufficiency.}
+A text-only model in the 4B--14B range, driving \esp{}, completes realistic multi-step web tasks (form filling, waiting on asynchronous operations, confirming outcomes) at a success rate within \textbf{10 points} of the same base model driving a full accessibility-tree interface, and \emph{above} a screenshot baseline that uses an open vision model of comparable parameter count. Rationale: if structure-plus-text-plus-change is a sufficient statistic for non-visual tasks, the blind agent should nearly match the tree agent (which sees perfect structure) and beat the small vision agent (which sees pixels but reasons no better). \emph{Falsified if} \esp{} trails the tree agent by more than 10 points or fails to beat the vision baseline.
+
+\paragraph{H2 --- Economy.}
+Perception cost per completed task, measured in tokens delivered to the model, is at least \textbf{$5\times$ lower} under \esp{} than under a per-step screenshot baseline. Rationale: a screenshot re-transmits the whole screen every step; \esp{} transmits it once and streams only deltas, and deltas are where the new information actually is. \emph{Falsified if} the median token ratio across tasks is below $5\times$, for instance because skeletons must be re-sent too often or event streams are too chatty after salience filtering.
+
+\paragraph{H3 --- Verification.}
+On tasks deliberately seeded with unreliable controls --- buttons that fail silently a known fraction of the time --- the echo layer's action windows raise task success by at least \textbf{15 points} over an otherwise identical \esp{} agent with Pass 3 disabled. Rationale: instant \texttt{no\_change} feedback converts a silent failure from an undetected derailment into an immediate retry. This is the one hypothesis whose mechanism is useful even if H1 fails, which is why it is tested independently. \emph{Falsified if} the Pass-3 ablation matches full \esp{} on flaky-control tasks within 15 points.
+
+\paragraph{H4 --- Robustness.}
+On canvas-rendered pages whose accessibility tree is empty or misleading, \esp{} retains at least \textbf{70\%} of its structured-page success rate, while a DOM-tree agent on the same pages degrades toward zero. Rationale: probing the rendered surface is independent of how the surface was produced, so the sensor that reads a native form also reads a canvas one; the tree agent has nothing to read. \emph{Falsified if} \esp{} loses more than 30\% of its success on canvas pages, indicating its perception secretly depends on tree-like structure after all.
+
+\medskip
+\noindent
+H1 and H2 decide whether \esp{} is a system. H3 decides whether at least its echo layer is a product regardless. H4 decides whether it beats the obvious cheaper alternative (just read the tree) where that alternative is supposed to be strongest --- and where, in the real world, it most often is not.

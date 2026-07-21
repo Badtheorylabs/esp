@@ -1,0 +1,51 @@
+\section{Introduction}
+
+A person using a computer does not look at the screen a thousand times. They look at it roughly once. They form a model of the page --- here is the form, there is the button, that corner has an ad --- and from then on they \emph{notice} rather than \emph{observe}: the spinner is still going; the upload bar just finished; my click did nothing, click again. Perception after the first glance is almost entirely the perception of change.
+
+Today's computer-use agents are built the other way around. Each step of an agentic episode begins with a fresh screenshot of a screen that is, almost always, nearly identical to the previous one. The screenshot is consumed by a large vision--language model at a cost of one to two thousand tokens. The model re-derives the structure of the page from pixels, re-locates the elements it already found, acts once, sleeps for a guessed interval, and photographs the world again. State lives nowhere except, precariously, in the context window; between captures the agent is completely blind.
+
+Three structural pathologies follow directly from this design, and no amount of model scale fixes them, because they are properties of the loop rather than of the network:
+
+\begin{enumerate}
+  \item \textbf{Cost scales with steps, not with change.} A twenty-step task pays for twenty perceptions of largely the same screen. The information genuinely new at each step --- one region changed, one dialog appeared --- is a rounding error inside the tokens billed.
+  \item \textbf{Statelessness.} The page structure is re-inferred from scratch at every step, and re-inferred slightly differently each time. Agents lose track of elements they have already used; identical buttons swap identities between frames.
+  \item \textbf{Blindness between actions.} An agent that clicks a button learns whether the click worked one full capture later, if it learns at all. Silent failures --- the click that misses by four pixels, the button that was not yet enabled --- are the leading cause of derailed episodes, and the standard mitigation is a guessed \texttt{sleep()}.
+\end{enumerate}
+
+Our starting observation is that the screen was never a natural object of pixel-first perception. A rendered interface is not a photograph of the world; it is the output of a layout engine. It is mostly flat rectangles of nothing, structured by a small number of meaningful regions, labeled by a small amount of text, and animated by sparse, spatially localized change. Every one of those four properties has a classical, decades-old, essentially free sensor:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Property of screens & Classical sensor \\
+\midrule
+mostly empty, locally detailed & adaptive spatial decomposition (quadtrees~\cite{finkel1974quad}) \\
+affordances announce themselves & hit-testing, hover response, cursor change \\
+meaning is carried by text & OCR inside known rectangles~\cite{smith2007tesseract} \\
+change is sparse and localized & damage tracking; VNC/RDP dirty rectangles~\cite{rfb2011} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+None of these requires a neural network at perception time. The last one is not even new computation: remote-desktop protocols have transmitted exactly this change stream, as their wire format, since the 1990s. The pieces have been lying in plain sight; what has been missing is the decision to wire them together into a sense organ and hand it to a model that cannot see.
+
+\textbf{Echo-Skeleton Perception (\esp{})} is that organ. It perceives in three passes --- \emph{skeleton}, \emph{populate}, \emph{echo} --- described in Section~\ref{sec:architecture}, and it presents the interface to a small text-only language model as a persistent, labeled, structured world plus a stream of change events. The model reasons over structure it can trust and spends tokens only on decisions. The name is a deliberate pun: \esp{} gives a model with no eyes something like extrasensory perception --- a cave sensed through echoes, flown through in the dark.
+
+\subsection{Thesis}
+
+\begin{quote}
+\emph{A small text-only language model, given a persistent labeled skeleton of the screen and a millisecond-scale stream of change events, can complete realistic interactive tasks currently assumed to require vision--language models consuming full screenshots --- at a fraction of the perception cost, with faster and more reliable action verification.}
+\end{quote}
+
+\subsection{Contributions}
+
+This paper is written before its own prototype, deliberately, so that the claims are fixed in place before results exist to tempt us into adjusting them. It contributes:
+
+\begin{enumerate}
+  \item \textbf{An architecture} (Section~\ref{sec:architecture}): the three-pass perception stack and the agent contract that makes a screen legible to a blind reasoner.
+  \item \textbf{A position} (Section~\ref{sec:related}): a precise accounting of which ingredients are old --- most of them --- and what exactly is new: the assembly of persistent skeleton, active probing, and delta stream as the \emph{sole} perception of a text-only agent.
+  \item \textbf{Four falsifiable hypotheses with numbers attached} (Section~\ref{sec:hypotheses}): sufficiency, economy, verification, and robustness.
+  \item \textbf{A pre-registered experimental plan and decision rule} (Section~\ref{sec:plan}), including what we ship if the thesis partially fails and the commitment to publish if it fully fails.
+\end{enumerate}
+
+We report no experimental results. Every empirical sentence in this paper is a prediction.

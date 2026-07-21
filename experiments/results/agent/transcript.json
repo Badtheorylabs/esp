@@ -1,0 +1,37 @@
+{
+  "model": "qwen3:4b",
+  "goal": "Upload the document and confirm it succeeded.",
+  "success": true,
+  "transcript": [
+    {
+      "step": 1,
+      "skeletonText": "SKELETON (5 nodes):\n  node 1   inert      \"Upload your document\"\n  node 2   clickable  \"Choose file\"\n  node 3   inert      \"No file selected\"\n  node 4   disabled   \"(\"\n  node 5   disabled   \"Upload\"",
+      "eventText": "",
+      "raw": "{\"action\":\"click\",\"node\":2}",
+      "action": {
+        "action": "click",
+        "node": 2
+      }
+    },
+    {
+      "step": 2,
+      "skeletonText": "SKELETON (5 nodes):\n  node 1   inert      \"Upload your document\"\n  node 2   clickable  \"Choose file\"\n  node 3   inert      \"report.pdf\"\n  node 4   clickable  \"(\"\n  node 5   clickable  \"Upload\"",
+      "eventText": "  changed(node 3, text: \"No file selected\" -> \"report.pdf\")\n  changed(node 4, afford: disabled -> clickable)",
+      "raw": "{\"action\":\"click\",\"node\":5}",
+      "action": {
+        "action": "click",
+        "node": 5
+      }
+    },
+    {
+      "step": 3,
+      "skeletonText": "SKELETON (6 nodes):\n  node 1   inert      \"Upload your document\"\n  node 2   clickable  \"Choose file\"\n  node 3   inert      \"report.pdf\"\n  node 4   disabled   \"(\"\n  node 5   disabled   \"Upload\"\n  node 6   inert      \"Upload complete. Document ID 8842.\"",
+      "eventText": "  changed(node 4, afford: clickable -> disabled)\n  appeared(node 6, \"Upload complete. Document ID 8842.\")",
+      "raw": "{\"action\":\"done\",\"detail\":\"Upload complete. Document ID 8842.\"}",
+      "action": {
+        "action": "done",
+        "detail": "Upload complete. Document ID 8842."
+      }
+    }
+  ]
+}

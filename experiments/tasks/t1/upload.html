@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Document Upload</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; background: #f4f5f7; margin: 0; padding: 48px; color: #1a1d24; }
+  .card { max-width: 460px; margin: 0 auto; background: #fff; border: 1px solid #e3e6ea; border-radius: 14px; padding: 28px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .hint { color: #6b7280; font-size: 13px; margin: 0 0 22px; }
+  .row { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  button { font-size: 14px; border-radius: 9px; padding: 11px 18px; border: 1px solid #cfd4da; background: #fff; cursor: pointer; }
+  #choose { background: #eef1f5; }
+  #upload { background: #2563eb; color: #fff; border-color: #2563eb; }
+  #upload:disabled { background: #c7cdd6; border-color: #c7cdd6; color: #eef1f5; cursor: not-allowed; }
+  #fname { font-size: 13px; color: #6b7280; }
+  .bar-wrap { display: none; height: 12px; background: #eef1f5; border-radius: 6px; overflow: hidden; margin-top: 8px; }
+  #bar { height: 100%; width: 0%; background: #16a34a; transition: width .12s linear; }
+  #pct { font-size: 17px; font-weight: 600; color: #0f5132; margin-top: 8px; display: none; }
+  #banner { display: none; margin-top: 16px; padding: 12px 14px; background: #e7f6ec; border: 1px solid #bfe6cd; border-radius: 9px; color: #14532d; font-size: 14px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Upload your document</h1>
+    <p class="hint">Choose a PDF, then upload it.</p>
+
+    <div class="row">
+      <button id="choose">Choose file</button>
+      <span id="fname">No file selected</span>
+    </div>
+
+    <div class="row" style="flex-direction:column; align-items:stretch;">
+      <button id="upload" disabled>Upload</button>
+      <div class="bar-wrap" id="barwrap"><div id="bar"></div></div>
+      <div id="pct">0%</div>
+    </div>
+
+    <div id="banner"></div>
+  </div>
+
+<script>
+  // deliberately no ids exposed to any a11y consumer beyond what the browser paints.
+  // the point of the test page is that ESP must sense state changes visually/by probe.
+  const choose = document.getElementById('choose');
+  const upload = document.getElementById('upload');
+  const fname = document.getElementById('fname');
+  const barwrap = document.getElementById('barwrap');
+  const bar = document.getElementById('bar');
+  const pct = document.getElementById('pct');
+  const banner = document.getElementById('banner');
+
+  choose.addEventListener('click', () => {
+    fname.textContent = 'report.pdf';
+    upload.disabled = false;
+  });
+
+  upload.addEventListener('click', () => {
+    if (upload.disabled) return;
+    upload.disabled = true;
+    upload.textContent = 'Uploading...';
+    barwrap.style.display = 'block';
+    pct.style.display = 'block';
+    let p = 0;
+    // step in clear, settled increments so each reading holds still long enough
+    // to be perceived — a smooth 60fps bar is a stress test for later, not the demo.
+    const t = setInterval(() => {
+      p += 20;
+      if (p >= 100) { p = 100; clearInterval(t); done(); }
+      bar.style.width = p + '%';
+      pct.textContent = p + '%';
+    }, 520);
+  });
+
+  function done() {
+    setTimeout(() => {
+      barwrap.style.display = 'none';
+      pct.style.display = 'none';
+      banner.style.display = 'block';
+      banner.textContent = 'Upload complete. Document ID 8842.';
+      upload.textContent = 'Upload';
+    }, 350);
+  }
+</script>
+</body>
+</html>

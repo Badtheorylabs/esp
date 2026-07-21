@@ -1,0 +1,45 @@
+\section{A Worked Session}
+\label{sec:worked}
+
+To make the contract concrete, here is one hypothetical episode --- upload a file and confirm success --- as the model would experience it. It is an illustration of the intended interface, not a result. Perception layer output is shown plain; the model's emitted tool calls are marked \texttt{>>}.
+
+\begin{lstlisting}
+SKELETON (session start, 214 nodes, abbreviated):
+  node 3   region  "Upload your document"      inert
+  node 7   button  "Choose file"               clickable
+  node 9   text    "No file selected"          inert
+  node 14  button  "Upload"                    clickable, disabled
+  node 22  region  <empty, 60% of viewport>    inert
+
+>> click(node 7)
+  appeared(node 40, dialog "Open", os-native)
+>> (native file dialog handled by host; path returned)
+  changed(node 9, text: "No file selected" -> "report.pdf")
+  changed(node 14, afford: disabled -> clickable)     # Upload became live
+
+>> click(node 14)
+  changed(node 14, text: "Upload" -> "Uploading...")
+  appeared(node 51, progressbar, region under node 14)
+  changed(node 51, text: "0%" -> "18%")
+  changed(node 51, text: "18%" -> "47%")
+
+>> wait_for(node 51, quiet, timeout=30s)
+  changed(node 51, text: "47%" -> "100%")
+  quiet(node 51, 900ms)
+  vanished(node 51)
+  appeared(node 60, banner "Upload complete", green region)
+
+>> read(node 60)
+  "Upload complete. Document ID 8842."
+>> done(success, detail="Document ID 8842")
+\end{lstlisting}
+
+Three properties of this trace are worth naming, because each is a claim the experiments must test rather than a fact we assert:
+
+\begin{itemize}
+  \item \textbf{The model never saw an image}, yet it distinguished a disabled button from a live one, read a filename it did not type, tracked a progress bar to completion, and confirmed success from banner text. Every one of those percepts arrived as a labeled event against a node it already held.
+  \item \textbf{Waiting was sensed, not guessed.} \texttt{wait\_for(quiet)} returned when the world settled, not when a timer expired. An agent that guesses \texttt{sleep(5s)} either wastes four seconds or wakes at 47\% and misfires.
+  \item \textbf{The whole episode's perception cost} is one skeleton plus roughly a dozen event lines. A screenshot agent would have paid for perhaps eight full captures --- most of them re-encoding the same static upload form --- to see the same events. This is the arithmetic behind hypothesis H2.
+\end{itemize}
+
+The counterfactual sharpens H3. Suppose the \texttt{click(node 14)} had missed --- a mispredicted coordinate, a not-yet-enabled control. A screenshot agent proceeds to \texttt{wait\_for} and then photographs a screen with no progress bar, and must \emph{infer} from absence that something went wrong. The \esp{} agent receives, within the action window, an explicit \texttt{no\_change(after=click(node 14))} and retries immediately. The failure is a percept, not a deduction from a later photograph.

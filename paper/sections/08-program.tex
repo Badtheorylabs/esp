@@ -1,0 +1,14 @@
+\section{Relation to the Laboratory's Program}
+\label{sec:program}
+
+Bad Theory Labs builds small open-weight models that run on consumer hardware. \esp{} is that thesis applied to perception rather than to reasoning: it removes the single most expensive organ --- the vision--language model --- from the agent loop entirely, and leaves behind exactly the kind of model the laboratory already trains, a small, local, schema-strict, tool-calling text model.
+
+The fit is not thematic but mechanical, along three seams:
+
+\begin{itemize}
+  \item \textbf{The agent contract is function calling} (Section~\ref{sec:contract}). \esp{} needs no new model capability; it needs the tool-use capability already central to the flagship program. A model good at BFCL-style calling is, by construction, most of the way to driving \esp{}.
+  \item \textbf{\esp{} sessions are training data.} Each episode is a supervised trace in the exact schema of the tool-use corpus. Perception generates its own future training signal, and the browser-verification infrastructure built for frontend work doubles as the \esp{} environment.
+  \item \textbf{The hardware story is the product story.} If the hypotheses hold, a laptop runs the entire agent --- classical skeleton and echoes in a few thousand lines of ordinary code, a small model reasoning over them --- with no GPU-class vision model anywhere in the loop. That is the consumer-hardware thesis made literal: not a small model pretending to be a big one, but a small model that never needed the big one's eyes.
+\end{itemize}
+
+\esp{} is therefore not a side quest. It is the perception half of the same bet the flagship model is the reasoning half of, and the two halves are trained by the same data in the same format on the same infrastructure.

@@ -1,0 +1,46 @@
+\section{Pre-Registered Experimental Plan}
+\label{sec:plan}
+
+The plan is fixed here, before the prototype, so that no result can retroactively edit the question it answered. Deviations, if any prove necessary, will be reported as deviations.
+
+\paragraph{Environment.}
+Playwright-driven Chromium. Playwright is chosen because it simultaneously provides the ground-truth action channel, the probe APIs (hit-testing, hover, focus order), and --- for the baselines --- the accessibility tree and full-page screenshots. It can also log every DOM mutation with timestamps, which gives us exact ground truth for scoring echo precision and recall (Section~\ref{sec:metrics}). All pages are frozen to fixed snapshots for reproducibility.
+
+\paragraph{Tasks.}
+Three tiers of increasing adversarial pressure.
+\begin{itemize}
+  \item \textbf{T1 --- deterministic local pages.} Form fill; multi-step wizard; file upload with a progress bar; delayed modal confirmation. Fully controlled, used for H1 and H2 and for debugging the perception layer.
+  \item \textbf{T2 --- frozen real pages.} WebArena-lite-style~\cite{zhou2023webarena} tasks on permissively licensed real sites, snapshotted. Tests whether \esp{} survives contact with real-world layout mess.
+  \item \textbf{T3 --- adversarial pages.} Canvas-rendered UIs with empty trees (H4); pages with animated distractors (salience stress); pages with silently failing controls (H3).
+\end{itemize}
+
+\paragraph{Agents and conditions.}
+Two reasoners --- \texttt{qwen3:4b} and a 9B-class model (Ornith-1.0-9B~\cite{ornith2026} or a Qwen3 sibling) --- each under four perception conditions:
+\begin{enumerate}
+  \item[(a)] \esp{} full (skeleton + populate + echo);
+  \item[(b)] \esp{} with Pass 3 disabled --- the H3 ablation;
+  \item[(c)] accessibility tree --- the DOM-agent \emph{upper} baseline, sees perfect structure;
+  \item[(d)] screenshots + a comparably sized open vision model --- the paradigm baseline.
+\end{enumerate}
+Holding the reasoner fixed across conditions isolates perception as the only variable, which is the entire point: any success gap between (a) and (c) is attributable to \esp{}'s perception, not to the model's intelligence.
+
+\paragraph{Metrics.}
+\label{sec:metrics}
+\begin{itemize}
+  \item \textbf{Task success} (primary): task-specific goal predicate, checked from ground-truth page state, not from the agent's self-report.
+  \item \textbf{Perception tokens per completed task} (for H2).
+  \item \textbf{Wall-clock per task}, including probe latency, so the cost of active perception is charged honestly.
+  \item \textbf{Action-failure recovery rate} (for H3): fraction of silent failures the agent detects and retries.
+  \item \textbf{Echo precision / recall}: events surfaced vs.\ events relevant, scored against Playwright's exact mutation log, so we can tell a quiet stream (good) from a blind one (fatal).
+\end{itemize}
+
+\paragraph{Decision rule.}
+Fixed in advance:
+\begin{itemize}
+  \item \textbf{H1 and H2 supported} $\rightarrow$ build the full system and fold \esp{}-native traces into the flagship tool-use model; \esp{} becomes a lab product line.
+  \item \textbf{H1 fails but H3 supported} $\rightarrow$ ship the echo layer alone as an action-verification add-on for conventional screenshot agents. Instant silent-failure detection is independently valuable and vendor-agnostic.
+  \item \textbf{H4 supported in isolation} $\rightarrow$ position \esp{} specifically for canvas/game/custom-widget automation, the tree agents' graveyard, even if general sufficiency is marginal.
+  \item \textbf{All hypotheses fail} $\rightarrow$ publish the negative result with the full trace corpus. The failure profile of blind agents on realistic pages is itself unmeasured, and a rigorous negative is worth more than a buried one.
+\end{itemize}
+
+There is no branch of this rule under which the effort produces nothing publishable. That is by design.

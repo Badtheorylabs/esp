@@ -1,0 +1,25 @@
+\section{Related Work, and What Is Actually New}
+\label{sec:related}
+
+Nearly every ingredient of \esp{} exists somewhere in the literature or in decades-old systems software. We think the assembly does not. This section is written to survive a hostile reviewer: we name what we did not invent first, and defend the smaller, sharper claim that remains.
+
+\paragraph{Element marking.}
+Set-of-Mark prompting~\cite{yang2023som} overlays numbered boxes on detected UI elements and reliably improves grounding for vision agents; strong OSWorld scaffolds report gains of several points from marking alone~\cite{xie2024osworld}. \esp{}'s numbered skeleton nodes inherit this referencing idea. The difference is that our marks are derived without any vision model and consumed without any image: the numbers do not annotate a picture, they \emph{replace} it.
+
+\paragraph{Screen parsing.}
+OmniParser~\cite{lu2024omniparser} and its relatives convert screenshots into structured element lists for a downstream LLM, using small trained detectors and captioners. \esp{} shares the stance that perception belongs outside the reasoning model, and pushes it one step further --- classical decomposition and \emph{active probing} in place of learned perception --- and one dimension further: parsers describe a frame; \esp{} maintains a world. OmniParser has no temporal axis. Pass~3 is precisely the axis it lacks.
+
+\paragraph{DOM and accessibility-tree agents.}
+Text-only agents acting on DOM or accessibility trees --- the WebArena lineage~\cite{zhou2023webarena, deng2023mind2web} --- are the existence proof that blind models can operate structured pages at all, and they are the natural upper baseline for our experiments. Their known failure mode is \emph{trusting the tree}: canvas-rendered applications, Flutter web, games, and custom widget toolkits expose trees that are empty or lying. \esp{} probes the rendered surface itself. Hit-testing and repaint-watching do not care how the pixels were produced, so \esp{} degrades gracefully exactly where tree agents die --- the content of hypothesis H4. Where a trustworthy tree exists, \esp{} can consume it as one more cheap sensor; the architecture is agnostic.
+
+\paragraph{End-to-end vision agents.}
+UI-TARS~\cite{qin2025uitars} and its successors unify perception and action inside one large vision--language model and, with scaffold support, lead OSWorld-class benchmarks~\cite{xie2024osworld}. We are not competing with these systems on their turf and this paper claims no such thing. \esp{} is the opposite bet, aimed at the regime end-to-end vision prices out --- small local models on consumer hardware --- and at a question the benchmark race does not ask: \emph{how much of the gap between small and large agents is perception, rather than reasoning?} If a 4B model with mechanical senses closes most of the distance to a far larger vision model on non-visual tasks, that is a finding about the field's cost structure, not just about our system.
+
+\paragraph{Damage tracking.}
+Dirty-rectangle computation is among the oldest ideas in systems graphics: compositors track damage regions, and the VNC Remote Framebuffer protocol~\cite{rfb2011} transmits \emph{only changed rectangles} as its wire format. We claim zero novelty here. \esp{}'s observation is sociological as much as technical: an agent can subscribe to this pre-existing stream as a sense organ, and apparently no one has.
+
+\paragraph{Active perception.}
+Robotics has distinguished passive sensing from active exploration since the 1980s~\cite{bajcsy1988active, aloimonos1988active}: an agent that controls its own sensors gathers information passively unavailable. \esp{}'s probe loop --- ping the surface, read the echo, refine where the echoes are interesting --- is active perception applied to a screen. We have found no prior agent system that treats hover response, cursor change, and hit-testing as a deliberate sensing modality rather than as incidental automation plumbing.
+
+\paragraph{The residual claim.}
+What remains after these deductions is exactly this: \textbf{a persistent labeled skeleton, built by classical decomposition and active probing, maintained by a dirty-region event stream, serving as the sole perception of a small text-only reasoner.} No shipped system or paper we are aware of implements this combination or evaluates whether it suffices. Meanwhile the field's momentum points the other way --- larger vision models, denser screenshots, higher capture rates --- which makes the cheap direction not merely unexplored but structurally neglected. Theses like this one are how small laboratories are supposed to earn their keep.

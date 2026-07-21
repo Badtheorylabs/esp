@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>ESP — vision</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;}
+  canvas{display:block;}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000;}
+  #cap{position:absolute;left:0;right:0;bottom:64px;text-align:center;color:#e9edf2;
+       font:600 26px/1.2 -apple-system,"SF Pro Display",Inter,sans-serif;letter-spacing:-.02em;
+       opacity:0;transition:opacity .7s;text-shadow:0 2px 24px #000;}
+  #cap.show{opacity:1;}
+  #cap .mono{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:15px;color:#8a8f98;font-weight:500;}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c" width="1280" height="720"></canvas></div>
+<div id="cap"></div>
+<script>
+const cv=document.getElementById("c"), ctx=cv.getContext("2d");
+const W=1280,H=720;
+const cap=document.getElementById("cap");
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+// ---- load plate, compute grayscale + the REAL variance quadtree ESP uses ----
+const img=new Image();
+let IW=0,IH=0, gray=null, colorCanvas=null, grayCanvas=null, cells=[], labels=[];
+// placement of the plate inside the 1280x720 frame
+let DX,DY,DW,DH,SCALE;
+
+function decodeGray(id){
+  const {data,width,height}=id; const g=new Uint8Array(width*height);
+  for(let i=0,p=0;i<data.length;i+=4,p++) g[p]=(data[i]*77+data[i+1]*150+data[i+2]*29)>>8;
+  return g;
+}
+function variance(g,w,x0,y0,x1,y1){
+  let s=0,sq=0,n=0; const step=Math.max(1,Math.floor(Math.min(x1-x0,y1-y0)/10));
+  for(let y=y0;y<y1;y+=step)for(let x=x0;x<x1;x+=step){const v=g[y*w+x];s+=v;sq+=v*v;n++;}
+  if(!n)return 0; const m=s/n; return sq/n-m*m;
+}
+// recursive subdivision -> content leaf cells, tagged with depth (for cascade reveal)
+function quadtree(g,w,h,{minSize=12,varThresh=70}={}){
+  const out=[];
+  (function split(x0,y0,x1,y1,d){
+    const bw=x1-x0,bh=y1-y0,v=variance(g,w,x0,y0,x1,y1);
+    if(bw<=minSize||bh<=minSize||v<varThresh){ if(v>=varThresh)out.push({x0,y0,x1,y1,d,v}); return; }
+    const mx=(x0+x1)>>1,my=(y0+y1)>>1;
+    split(x0,y0,mx,my,d+1);split(mx,y0,x1,my,d+1);split(x0,my,mx,y1,d+1);split(mx,my,x1,y1,d+1);
+  })(0,0,w,h,0);
+  return out;
+}
+
+img.onload=()=>{
+  IW=img.naturalWidth; IH=img.naturalHeight;
+  // fit the plate into a nice frame
+  DW=760; SCALE=DW/IW; DH=IH*SCALE; DX=(W-DW)/2; DY=(H-DH)/2 - 10;
+  // offscreen color + gray
+  colorCanvas=document.createElement("canvas"); colorCanvas.width=IW; colorCanvas.height=IH;
+  const cc=colorCanvas.getContext("2d"); cc.drawImage(img,0,0);
+  const id=cc.getImageData(0,0,IW,IH); gray=decodeGray(id);
+  grayCanvas=document.createElement("canvas"); grayCanvas.width=IW; grayCanvas.height=IH;
+  const gc=grayCanvas.getContext("2d"); const gid=gc.createImageData(IW,IH);
+  for(let i=0,p=0;i<gid.data.length;i+=4,p++){const v=gray[p];gid.data[i]=gid.data[i+1]=gid.data[i+2]=v;gid.data[i+3]=255;}
+  gc.putImageData(gid,0,0);
+  cells=quadtree(gray,IW,IH);
+  // reveal time per cell: cascade by depth + jitter; precompute screen-space rect + center + clickable
+  cells.forEach((c,i)=>{
+    c.sx=DX+c.x0*SCALE; c.sy=DY+c.y0*SCALE; c.sw=(c.x1-c.x0)*SCALE; c.sh=(c.y1-c.y0)*SCALE;
+    c.cx=c.sx+c.sw/2; c.cy=c.sy+c.sh/2;
+    c.reveal=1500 + c.d*230 + (i%7)*22;
+    // clickable bands (approx button areas in image coords): choose-file row + upload bar
+    const iy=(c.y0+c.y1)/2, ix=(c.x0+c.x1)/2;
+    c.click = (iy>250&&iy<360&&ix<430) || (iy>380&&iy<480);
+  });
+  // key labels resolved during OCR sweep (image-space y, for sweep ordering)
+  labels=[
+    {t:"Upload your document", iy:150, x:DX+40, y:DY+DH*0.24, big:true},
+    {t:"Choose file",          iy:305, x:DX+40, y:DY+DH*0.55, click:true},
+    {t:"No file selected",     iy:305, x:DX+250,y:DY+DH*0.55},
+    {t:"Upload",               iy:430, x:DX+DW*0.5-24, y:DY+DH*0.78, click:true},
+  ];
+  run();
+};
+img.src="assets/app.png";
+
+// ---------- draw helpers ----------
+function vignette(){
+  const g=ctx.createRadialGradient(W/2,H/2,H*0.2,W/2,H/2,H*0.8);
+  g.addColorStop(0,"rgba(0,0,0,0)"); g.addColorStop(1,"rgba(0,0,0,0.55)");
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+}
+let grainTile=null;
+function makeGrain(){ const t=document.createElement("canvas");t.width=t.height=160;const g=t.getContext("2d");
+  const id=g.createImageData(160,160); for(let i=0;i<id.data.length;i+=4){const v=Math.random()*255;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=14;} g.putImageData(id,0,0); grainTile=t; }
+function grain(){ if(!grainTile)makeGrain(); const p=ctx.createPattern(grainTile,"repeat"); ctx.globalAlpha=0.5; ctx.fillStyle=p; ctx.fillRect(0,0,W,H); ctx.globalAlpha=1; }
+
+function drawPlate(colorAmt, alpha){
+  ctx.save(); ctx.globalAlpha=alpha;
+  if(colorAmt>0){ ctx.globalAlpha=alpha*colorAmt; ctx.drawImage(colorCanvas,DX,DY,DW,DH); }
+  if(colorAmt<1){ ctx.globalAlpha=alpha*(1-colorAmt); ctx.drawImage(grayCanvas,DX,DY,DW,DH); }
+  ctx.restore();
+}
+
+function drawCells(t){
+  ctx.save(); ctx.lineWidth=1;
+  for(const c of cells){
+    if(t<c.reveal) continue;
+    const age=Math.min(1,(t-c.reveal)/380);
+    const glow=c.click?"rgba(64,150,255,":"rgba(120,200,255,";
+    ctx.globalAlpha=age*(c.click?0.9:0.5);
+    ctx.strokeStyle=glow+(c.click?0.9:0.42)+")";
+    ctx.shadowColor=c.click?"rgba(64,150,255,0.8)":"rgba(120,200,255,0.35)";
+    ctx.shadowBlur=c.click?8:3;
+    ctx.strokeRect(c.sx+0.5,c.sy+0.5,Math.max(1,c.sw-1),Math.max(1,c.sh-1));
+    if(c.click){ ctx.globalAlpha=age*0.14; ctx.fillStyle="rgba(64,150,255,1)"; ctx.fillRect(c.sx,c.sy,c.sw,c.sh); }
+  }
+  ctx.restore(); ctx.shadowBlur=0; ctx.globalAlpha=1;
+}
+
+let pings=[];
+function drawPings(t){
+  ctx.save();
+  for(const p of pings){
+    const age=(t-p.t0)/p.dur; if(age<0||age>1)continue;
+    const r=age*p.max; ctx.globalAlpha=(1-age)*0.5;
+    ctx.strokeStyle="rgba(90,200,255,1)"; ctx.lineWidth=2; ctx.shadowColor="rgba(90,200,255,.9)"; ctx.shadowBlur=12;
+    ctx.beginPath(); ctx.arc(p.x,p.y,r,0,7); ctx.stroke();
+  }
+  ctx.restore(); ctx.shadowBlur=0; ctx.globalAlpha=1;
+}
+
+function drawScan(t,y){ // horizontal OCR sweep line at screen y
+  ctx.save();
+  const g=ctx.createLinearGradient(0,y-40,0,y+8);
+  g.addColorStop(0,"rgba(60,220,132,0)"); g.addColorStop(1,"rgba(60,220,132,0.28)");
+  ctx.fillStyle=g; ctx.fillRect(DX,y-40,DW,48);
+  ctx.strokeStyle="rgba(60,220,132,0.95)"; ctx.lineWidth=2; ctx.shadowColor="rgba(60,220,132,.9)"; ctx.shadowBlur=14;
+  ctx.beginPath(); ctx.moveTo(DX,y); ctx.lineTo(DX+DW,y); ctx.stroke();
+  ctx.restore(); ctx.shadowBlur=0;
+}
+
+function drawLabels(t){
+  ctx.save(); ctx.textBaseline="middle";
+  for(const l of labels){ if(!l.on)continue;
+    const age=Math.min(1,(t-l.onT)/450);
+    ctx.globalAlpha=age; ctx.font=(l.big?"600 22px ":"500 16px ")+'"SF Mono",ui-monospace,Menlo,monospace';
+    ctx.fillStyle=l.click?"#4ea1ff":"#dfe6ee";
+    ctx.shadowColor="#000"; ctx.shadowBlur=8;
+    // slight resolve wobble
+    ctx.fillText(l.t, l.x, l.y);
+  }
+  ctx.restore(); ctx.shadowBlur=0; ctx.globalAlpha=1;
+}
+
+async function say(html,ms){ cap.innerHTML=html; cap.classList.add("show"); await sleep(ms); cap.classList.remove("show"); await sleep(500); }
+
+// ---------------- timeline ----------------
+let T0=performance.now();
+function now(){ return performance.now()-T0; }
+
+function frame(){
+  const t=now();
+  ctx.clearRect(0,0,W,H); ctx.fillStyle="#000"; ctx.fillRect(0,0,W,H);
+  // color drains from 1 -> 0 between 1600 and 3800
+  const colorAmt = t<1600?1 : t>3800?0 : 1-(t-1600)/2200;
+  // plate alpha: fade in 0..1200, hold, fade toward ghost after 8200
+  let alpha = t<1200? t/1200 : 1;
+  if(t>8200) alpha = Math.max(0.08, 1-(t-8200)/2000);
+  drawPlate(colorAmt, alpha);
+  if(t>1500) drawCells(t);
+  drawPings(t);
+  // OCR sweep 5200..7600 top->bottom; trigger labels as it passes
+  if(t>5200&&t<7800){
+    const p=(t-5200)/2400; const y=DY+p*DH; drawScan(t,y);
+    for(const l of labels){ if(!l.on){ const ly=DY+ (l.iy/IH)*DH; if(y>=ly){ l.on=true; l.onT=t; } } }
+  }
+  if(t>=7000) drawLabels(t);
+  vignette();
+  if((t|0)%2===0) grain();
+  if(t<12000) requestAnimationFrame(frame);
+}
+
+async function run(){
+  makeGrain();
+  requestAnimationFrame(frame);
+  await sleep(300);
+  await say("A rendered screen is not a photograph.",1900);
+  // fire sonar pings during the probe phase
+  await sleep(300);
+  const centers=[[DX+DW*0.25,DY+DH*0.55],[DX+DW*0.5,DY+DH*0.78],[DX+DW*0.3,DY+DH*0.25]];
+  centers.forEach((c,i)=>pings.push({x:c[0],y:c[1],t0:3600+i*260,dur:1100,max:360}));
+  await say('It has structure. Probe it. <span class="mono">clickable · inert</span>',2200);
+  await say("Read the text. Sense the change.",2100);
+  await sleep(700);
+  await say('<span class="mono">no vision model · no screenshot · classical code</span>',2400);
+  await sleep(600);
+  window.__ESP_DONE=true; document.title="DONE";
+}
+</script>
+</body>
+</html>

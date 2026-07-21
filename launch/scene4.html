@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>ESP — reveal</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;}
+  #rule,#sub,#tag,#url{position:fixed;left:0;right:0;text-align:center;pointer-events:none;opacity:0;transition:opacity 1.1s cubic-bezier(.2,.7,.2,1);}
+  #rule{top:48.5%;left:50%;right:auto;transform:translateX(-50%);width:46px;height:1px;background:rgba(150,185,235,.5);}
+  #sub{top:52.6%;font:600 14px "Avenir Next","Avenir",sans-serif;letter-spacing:.36em;text-transform:uppercase;color:#8791a0;}
+  #tag{top:61%;font:400 27px "Avenir Next","Avenir",sans-serif;color:#eef2f7;letter-spacing:.002em;}
+  #url{top:75.5%;font:500 13px "Menlo",ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:#6a95dd;}
+  .show{opacity:1 !important;}
+</style>
+</head>
+<body>
+<canvas id="c" width="1280" height="720"></canvas>
+<div id="rule"></div>
+<div id="sub">Echo&#8209;Skeleton Perception</div>
+<div id="tag">A sense organ for blind models.</div>
+<div id="url">read the paper&nbsp;&nbsp;·&nbsp;&nbsp;badtheorylabs.com</div>
+<script>
+const cv=document.getElementById("c"),ctx=cv.getContext("2d"),W=1280,H=720;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const ease=t=>t<0?0:t>1?1:t*t*(3-2*t), lerp=(a,b,t)=>a+(b-a)*t;
+
+const WORD="ESP", FONT="600 138px 'Futura','Avenir Next',sans-serif", TRACK="16px";
+const LX=W/2, LY=H*0.35;
+let parts=[];
+(function(){
+  const oc=document.createElement("canvas");oc.width=W;oc.height=H;const o=oc.getContext("2d");
+  o.fillStyle="#fff";o.textAlign="center";o.textBaseline="middle";o.font=FONT;o.letterSpacing=TRACK;
+  o.fillText(WORD,LX,LY);
+  const id=o.getImageData(0,0,W,H).data;
+  for(let y=0;y<H;y+=5)for(let x=0;x<W;x+=5){ if(id[(y*W+x)*4+3]>128){
+    const ang=Math.random()*6.28, r=540+Math.random()*360;
+    parts.push({tx:x,ty:y,x:LX+Math.cos(ang)*r,y:LY+Math.sin(ang)*r,delay:Math.random()*700,seed:Math.random()*6.28}); } }
+})();
+
+function vignette(){const g=ctx.createRadialGradient(W/2,H/2,H*0.16,W/2,H/2,H*0.85);
+  g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"rgba(0,0,0,0.62)");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);}
+let gt=null;function grain(){if(!gt){const t=document.createElement("canvas");t.width=t.height=150;const g=t.getContext("2d");
+  const d=g.createImageData(150,150);for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=10;}g.putImageData(d,0,0);gt=t;}
+  ctx.globalAlpha=.5;ctx.fillStyle=ctx.createPattern(gt,"repeat");ctx.fillRect(0,0,W,H);ctx.globalAlpha=1;}
+
+const CONV0=900, CONVD=2600;
+let T0=performance.now();
+function frame(){
+  const t=performance.now()-T0;
+  ctx.fillStyle="#04060a";ctx.fillRect(0,0,W,H);
+  const hz=ctx.createRadialGradient(LX,LY,20,LX,LY,470);
+  hz.addColorStop(0,"rgba(52,112,205,0.13)");hz.addColorStop(1,"rgba(52,112,205,0)");ctx.fillStyle=hz;ctx.fillRect(0,0,W,H);
+
+  for(const p of parts){
+    const a=ease((t-CONV0-p.delay)/CONVD);
+    const jx=Math.sin(t/600+p.seed)*(1-a)*2, jy=Math.cos(t/700+p.seed)*(1-a)*2;
+    const x=lerp(p.x,p.tx,a)+jx*a, y=lerp(p.y,p.ty,a)+jy*a;
+    ctx.fillStyle=`rgba(${lerp(120,225,a)|0},${lerp(180,235,a)|0},255,${0.4+0.6*a})`;
+    const s=a>0.98?1.3:1.7; ctx.fillRect(x,y,s,s);
+  }
+
+  const solid=ease((t-3600)/1100);
+  if(solid>0){
+    ctx.save();ctx.globalAlpha=solid;ctx.textAlign="center";ctx.textBaseline="middle";ctx.font=FONT;ctx.letterSpacing=TRACK;
+    const g=ctx.createLinearGradient(0,LY-72,0,LY+72);g.addColorStop(0,"#ffffff");g.addColorStop(1,"#aab3c1");
+    ctx.fillStyle=g;ctx.shadowColor="rgba(120,170,255,0.45)";ctx.shadowBlur=26*solid;
+    ctx.fillText(WORD,LX,LY);ctx.restore();ctx.shadowBlur=0;
+  }
+  vignette();grain();
+  if(t<11800) requestAnimationFrame(frame);
+}
+
+async function run(){
+  requestAnimationFrame(frame);
+  await sleep(4300);
+  document.getElementById("rule").classList.add("show");
+  document.getElementById("sub").classList.add("show");
+  await sleep(1500); document.getElementById("tag").classList.add("show");
+  await sleep(1900); document.getElementById("url").classList.add("show");
+  await sleep(3100);
+  window.__ESP_DONE=true; document.title="DONE";
+}
+run();
+</script>
+</body>
+</html>

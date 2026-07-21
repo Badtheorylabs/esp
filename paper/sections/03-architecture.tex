@@ -1,0 +1,91 @@
+\section{The \esp{} Architecture}
+\label{sec:architecture}
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=10mm and 14mm,
+  box/.style={draw, rounded corners=2pt, align=center, minimum width=32mm, minimum height=11mm, font=\small},
+  lab/.style={font=\scriptsize\itshape, text=black!60},
+  arr/.style={-{Stealth[length=2.4mm]}, thick},
+]
+\node[box] (fb) {framebuffer /\\VNC dirty rects};
+\node[box, right=of fb] (skel) {\textbf{1. Skeleton}\\region tree + probes};
+\node[box, right=of skel] (pop) {\textbf{2. Populate}\\OCR-in-cells, tooltips};
+\node[box, right=of pop] (echo) {\textbf{3. Echo}\\delta events, salience};
+\node[box, below=14mm of pop, minimum width=60mm] (agent) {\textbf{blind text model} (4B--14B)\\persistent skeleton + event log $\rightarrow$ tool calls};
+\draw[arr] (fb) -- (skel);
+\draw[arr] (skel) -- (pop);
+\draw[arr] (pop) -- (echo);
+\draw[arr] (pop.south) to[out=-90,in=170] node[lab, left=1mm, pos=0.35]{labeled skeleton (once)} (agent.west);
+\draw[arr] (echo.south) to[out=-90,in=10] node[lab, right=1mm, pos=0.35]{events ($\sim$10 tokens)} (agent.east);
+\draw[arr] (agent.south) -- ++(0,-6mm) -| node[lab, below, pos=0.22]{actions: \texttt{click}, \texttt{type}, \texttt{wait\_for}} ([xshift=-18mm]fb.south) |- (fb.west);
+\end{tikzpicture}%
+}
+\caption{\esp{} in one picture. Classical code touches pixels; the model never does. The skeleton is transmitted once; afterward the model perceives only change. Actions feed back into the surface, and their echoes --- or telling silence --- return as events.}
+\label{fig:arch}
+\end{figure}
+
+We describe the three passes, then the contract they jointly present to the model. Throughout, the design constraint is severe on purpose: \emph{no neural network anywhere in perception}. Wherever we are tempted to solve a perception problem with a model, we treat that temptation as evidence the mechanical design is not finished.
+
+\subsection{Pass 1: Skeleton --- structure from echoes}
+\label{sec:skeleton}
+
+A single framebuffer grab is decomposed by recursive subdivision in the manner of a quadtree~\cite{finkel1974quad}: a region of uniform appearance survives as one large cell; a region containing detail splits, and splits again, until cells hug content boundaries. Cell size itself becomes information --- where cells are small and dense, something is there; where one lazy cell covers a quarter of the screen, nothing is. A 1080p page of two million pixels typically reduces to a few hundred cells, each describable in one line of text. This is the ``field that deforms around content'': the skeleton is not a picture of the page but the shape the page presses into a grid.
+
+The skeleton is then \emph{probed}, and this is where perception becomes active~\cite{bajcsy1988active}. The probe suite consists of questions the windowing system and browser answer for free, without any image:
+
+\begin{itemize}
+  \item \textbf{Hit-tests}: what object occupies coordinate $(x,y)$?
+  \item \textbf{Hover echoes}: sweep the pointer; watch for cursor change (arrow $\rightarrow$ hand is the system announcing \emph{clickable}), tooltip emission, and hover-triggered repaints.
+  \item \textbf{Focus walks}: keyboard traversal order, which discovers editable fields and their sequence.
+\end{itemize}
+
+Probe results attach affordance flags to cells: \emph{clickable}, \emph{editable}, \emph{scrollable}, \emph{inert}. Probing is rate-limited and prioritized by the tree itself --- dense structure is probed first, blank space never --- and the map is cached: a control probed once is known for the rest of the session. Formally, the pass yields a tree $S = (N, \sqsubset)$ of nodes $n = (\mathit{geom}, \mathit{afford}, \mathit{label})$ with $\mathit{label}$ still empty; containment $\sqsubset$ gives the model ``the button inside the form inside the left panel'' for free.
+
+\subsection{Pass 2: Populate --- the skeleton learns to read}
+\label{sec:populate}
+
+Classical OCR~\cite{smith2007tesseract} runs \emph{inside discovered cells only}. This inversion matters twice. It is dramatically cheaper than whole-screen OCR, because text-bearing rectangles are already isolated; and it is more accurate, because each recognition runs on a cropped, single-purpose region rather than a busy page. Most importantly, every recovered string is \emph{born attached to a node}: the skeleton does not receive a bag of words but learns what each of its bones says. The distinction between two identical rectangles --- \texttt{[Submit]} and \texttt{[Cancel]} --- is not geometric information and cannot be sensed by any amount of proximity; it must be read. Pass~2 is where the irreducible symbolic content of the page, and only that content, enters the system.
+
+Icons --- shapes that say nothing --- are resolved by the probe loop instead: a hover dwell elicits the tooltip, the tooltip names the icon, and the name is cached in the skeleton permanently. One slow probe converts an unlabeled glyph into a labeled control for the rest of the session.
+
+After Pass 2 the agent possesses, as a few hundred lines of structured text, a claim most screenshot agents cannot make: it knows \emph{exactly} what the page says, where each statement lives, and what each region will do when touched.
+
+\subsection{Pass 3: Echo --- perception of change}
+\label{sec:echo}
+
+The screen is diffed continuously at millisecond scale: directly from the VNC/RDP dirty-rectangle stream~\cite{rfb2011} where one is available --- the protocol computes our sense for us as a by-product of existing in the world --- or otherwise by downscaled frame differencing on CPU, which is arithmetic, not inference. Changed rectangles are mapped onto skeleton nodes and emitted as typed events:
+
+\begin{lstlisting}
+changed(node 12, text: "45%" -> "52%")     # progress advancing
+appeared(node 30, modal, children=[31..36]) # dialog opened; region re-skeletoned
+vanished(node 30)                           # dialog closed
+quiet(node 12, 800ms)                       # loading region has settled
+no_change(after=click(node 14), window=600ms) # the click did nothing
+\end{lstlisting}
+
+Two disciplines keep the stream sane. \textbf{Salience filtering}: a region that changes constantly --- video, animated advertisement, spinner --- is classified as animation and muted after a single notification (\texttt{animated(node 8, muted)}). Real echolocation solves the same problem; the bat must not deafen itself with its own wings. \textbf{Action windows}: immediately after the agent acts, the echo layer opens an expectation window over the plausible consequence region. Change inside the window is reported as confirmation; silence is reported as \texttt{no\_change} --- an explicit, first-class percept. This single event type addresses the leading cause of derailed agent episodes: the silently failed action, currently discovered a full screenshot later or never.
+
+Pass 3 also converts \emph{waiting} from a guessed timer into a perception primitive. The agent does not sleep 3000ms and hope; it subscribes to \texttt{quiet(node)} and is woken by the world.
+
+\subsection{The agent contract}
+\label{sec:contract}
+
+The model --- deliberately small, local, text-only --- receives:
+
+\begin{enumerate}
+  \item the labeled skeleton, once, at session start (and incremental sub-skeletons when new surface appears);
+  \item the event stream, thereafter, at a few dozen tokens per event;
+\end{enumerate}
+
+\noindent and emits schema-strict tool calls against node identity, never against pixels:
+
+\begin{lstlisting}
+click(node)        type(node, text)      scroll(node, dy)
+wait_for(node, quiet | changed | appeared, timeout)
+probe(region)      read(node)            focus_next()
+\end{lstlisting}
+
+The contract is deliberately identical in shape to function calling. This has a consequence beyond elegance: \textbf{\esp{} episodes are tool-use training data.} A model post-trained for schema-strict tool calling is pre-adapted to \esp{} with no vision training of any kind, and every \esp{} session --- skeleton, events, calls, outcomes --- is a supervised trace in exactly the format our existing tool-use corpus uses. Perception and training strategy close into one loop.

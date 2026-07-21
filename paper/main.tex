@@ -1,0 +1,130 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{geometry}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\geometry{margin=2.5cm}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=blue,
+  urlcolor=blue,
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  framerule=0.3pt,
+  xleftmargin=6pt,
+  xrightmargin=6pt,
+  aboveskip=8pt,
+  belowskip=8pt,
+}
+
+\newcommand{\esp}{ESP}
+
+\title{ESP: Echo-Skeleton Perception\\[6pt]
+\large Stateful, Event-Driven Screen Sensing for Blind Language Models}
+
+\author{%
+  Olajide Al-ameen\\
+  Bad Theory Labs\\
+  \texttt{hello@badtheorylabs.com}
+}
+\date{July 2026 --- Thesis Draft v1}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Every serious computer-use agent today perceives the screen the same way: capture a full screenshot, hand it to a large vision--language model, act, sleep, capture again. The loop is expensive, stateless, and --- critically --- blind in the interval between captures. We propose \textbf{Echo-Skeleton Perception (\esp{})}, a perception layer that lets a small, local, \emph{text-only} language model operate a graphical interface without an image anywhere in the loop. \esp{} perceives in three passes. A \textbf{skeleton} pass decomposes the screen into an adaptive region tree and actively probes it --- hit-testing, hover response, cursor change --- to discover structure and affordances, the way echolocation discovers a cave. A \textbf{populate} pass runs classical OCR only inside discovered regions, so the skeleton wakes up labeled with exactly what the page says, where it says it. An \textbf{echo} pass then streams millisecond-scale change events against the persistent skeleton --- a progress bar advancing, a modal appearing, a click that silently failed --- so the agent \emph{senses} the interface evolving instead of repeatedly re-photographing it. The reasoner holds a labeled skeleton as world state, receives ten-token deltas, and acts through schema-strict tool calls: perception becomes mechanical and nearly free, and reasoning becomes the only place tokens are spent. This inverts the field's direction of travel, which is toward larger vision models consuming denser screenshots more often. This is a thesis paper in the strict sense: we contribute the architecture, four falsifiable hypotheses with numbers attached, and a pre-registered experimental plan whose decision rule is fixed here, before the first line of the prototype exists. We report no results and make no empirical claims.
+\end{abstract}
+
+\input{sections/01-introduction}
+\input{sections/02-related}
+\input{sections/03-architecture}
+\input{sections/04-worked-session}
+\input{sections/05-hypotheses}
+\input{sections/06-plan}
+\input{sections/07-failure-modes}
+\input{sections/08-program}
+\input{sections/09-conclusion}
+
+\begin{thebibliography}{20}
+
+\bibitem{finkel1974quad}
+R.~A. Finkel and J.~L. Bentley.
+\newblock Quad trees: A data structure for retrieval on composite keys.
+\newblock \emph{Acta Informatica}, 4(1):1--9, 1974.
+
+\bibitem{bajcsy1988active}
+R.~Bajcsy.
+\newblock Active perception.
+\newblock \emph{Proceedings of the IEEE}, 76(8):966--1005, 1988.
+
+\bibitem{aloimonos1988active}
+J.~Aloimonos, I.~Weiss, and A.~Bandyopadhyay.
+\newblock Active vision.
+\newblock \emph{International Journal of Computer Vision}, 1(4):333--356, 1988.
+
+\bibitem{rfb2011}
+T.~Richardson and J.~Levine.
+\newblock The Remote Framebuffer Protocol.
+\newblock RFC 6143, IETF, 2011.
+
+\bibitem{smith2007tesseract}
+R.~Smith.
+\newblock An overview of the Tesseract OCR engine.
+\newblock In \emph{Proc. ICDAR}, 2007.
+
+\bibitem{yang2023som}
+J.~Yang et~al.
+\newblock Set-of-Mark prompting unleashes extraordinary visual grounding in GPT-4V.
+\newblock arXiv:2310.11441, 2023.
+
+\bibitem{lu2024omniparser}
+Y.~Lu et~al.
+\newblock OmniParser for pure vision based GUI agent.
+\newblock arXiv:2408.00203, 2024.
+
+\bibitem{zhou2023webarena}
+S.~Zhou et~al.
+\newblock WebArena: A realistic web environment for building autonomous agents.
+\newblock arXiv:2307.13854, 2023.
+
+\bibitem{deng2023mind2web}
+X.~Deng et~al.
+\newblock Mind2Web: Towards a generalist agent for the web.
+\newblock arXiv:2306.06070, 2023.
+
+\bibitem{xie2024osworld}
+T.~Xie et~al.
+\newblock OSWorld: Benchmarking multimodal agents for open-ended tasks in real computer environments.
+\newblock arXiv:2404.07972, 2024.
+
+\bibitem{qin2025uitars}
+Y.~Qin et~al.
+\newblock UI-TARS: Pioneering automated GUI interaction with native agents.
+\newblock arXiv:2501.12326, 2025.
+
+\bibitem{ornith2026}
+DeepReinforce AI.
+\newblock Ornith-1.0: Self-scaffolding open models for agentic coding.
+\newblock Technical report, June 2026. \url{https://deep-reinforce.com/ornith_1_0.html}.
+
+\end{thebibliography}
+
+\end{document}

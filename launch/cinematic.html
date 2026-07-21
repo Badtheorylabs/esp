@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ESP</title>
+<style>
+  :root{
+    --ink:#f5f5f7; --dim:#8a8f98; --faint:#4b4f57;
+    --blue:#2f81f7; --green:#30d158; --line:#2a2c31;
+    --font:-apple-system,"SF Pro Display","SF Pro Text",BlinkMacSystemFont,"Inter",Segoe UI,Roboto,sans-serif;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{background:#000; color:var(--ink); font-family:var(--font); overflow:hidden; -webkit-font-smoothing:antialiased;}
+  #stage{position:fixed; inset:0; display:flex; align-items:center; justify-content:center;}
+
+  /* keynote text layer */
+  #key{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:18px; pointer-events:none;}
+  .kline{font-size:64px; font-weight:600; letter-spacing:-0.03em; opacity:0; transform:translateY(14px); filter:blur(6px);
+         transition:opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1), filter .8s;}
+  .kline.show{opacity:1; transform:none; filter:none;}
+  .kline.sub{font-size:30px; font-weight:500; color:var(--dim); letter-spacing:-0.01em;}
+  .kline.big{font-size:82px;}
+  .accent{color:var(--blue);} .gaccent{color:var(--green);}
+
+  /* demo layer */
+  #demo{position:absolute; inset:0; opacity:0; transition:opacity .9s ease; display:flex; align-items:center; justify-content:center; gap:64px;}
+  #demo.show{opacity:1;}
+  .card{position:relative; width:460px; background:#fff; border-radius:18px; padding:30px; color:#1a1d24;
+        box-shadow:0 40px 120px rgba(0,0,0,.6); transform:scale(.96); transition:transform .9s cubic-bezier(.2,.7,.2,1);}
+  #demo.show .card{transform:scale(1);}
+  .card h1{font-size:21px; margin-bottom:5px; letter-spacing:-0.01em;}
+  .card .hint{color:#6b7280; font-size:13px; margin-bottom:24px;}
+  .row{display:flex; align-items:center; gap:12px; margin-bottom:18px;}
+  .col{flex-direction:column; align-items:stretch;}
+  .btn{font-size:14px; border-radius:10px; padding:11px 18px; border:1px solid #cfd4da; background:#fff;}
+  #choose{background:#eef1f5;}
+  #upload{background:#c7cdd6; color:#eef1f5; border-color:#c7cdd6;}
+  #upload.on{background:var(--blue); color:#fff; border-color:var(--blue);}
+  #fname{font-size:13px; color:#6b7280;}
+  .barwrap{height:12px; background:#eef1f5; border-radius:6px; overflow:hidden; margin-top:10px; display:none;}
+  #bar{height:100%; width:0%; background:#16a34a; transition:width .45s cubic-bezier(.4,0,.2,1);}
+  #pct{font-size:15px; font-weight:600; color:#0f5132; margin-top:8px; display:none;}
+  #banner{display:none; margin-top:16px; padding:12px 14px; background:#e7f6ec; border:1px solid #bfe6cd; border-radius:10px; color:#14532d; font-size:14px;}
+
+  /* perception overlay (sensed outlines on the app) */
+  #sense{position:absolute; inset:0; pointer-events:none;}
+  .node{position:absolute; border:1.5px solid rgba(47,129,247,.0); border-radius:8px; transition:border-color .4s, box-shadow .4s;}
+  .node.lit{border-color:rgba(47,129,247,.9); box-shadow:0 0 0 4px rgba(47,129,247,.12);}
+  .node.done{border-color:rgba(48,209,88,.9); box-shadow:0 0 0 4px rgba(48,209,88,.14);}
+  .tag{position:absolute; top:-9px; left:8px; font-family:var(--mono); font-size:10px; letter-spacing:.02em;
+       background:#000; color:var(--blue); padding:1px 6px; border-radius:5px; opacity:0; transition:opacity .3s;}
+  .node.lit .tag{opacity:1;} .node.done .tag{opacity:1; color:var(--green);}
+  .ping{position:absolute; border:1.5px solid var(--blue); border-radius:50%; opacity:0;}
+  @keyframes ping{0%{width:8px;height:8px;opacity:.9;} 100%{width:180px;height:180px;opacity:0;}}
+
+  /* right rail: skeleton the blind model receives */
+  .rail{width:340px; font-family:var(--mono); font-size:13px; line-height:1.9; color:var(--faint);}
+  .rail .rtitle{color:var(--dim); font-size:11px; letter-spacing:.14em; text-transform:uppercase; margin-bottom:14px;}
+  .rail .rn{opacity:0; transform:translateX(8px); transition:opacity .4s, transform .4s, color .4s;}
+  .rail .rn.in{opacity:1; transform:none;}
+  .rail .rn .aff{color:#6b7280;} .rail .rn.hot{color:var(--ink);} .rail .rn.hot .aff{color:var(--blue);}
+  .rail .rn.new{color:var(--green);} .rail .rn.new .aff{color:var(--green);}
+  .rail .ev{color:var(--green); opacity:0; transition:opacity .4s; margin-top:2px;}
+  .rail .ev.in{opacity:1;}
+
+  /* caption */
+  #cap{position:absolute; bottom:72px; left:0; right:0; text-align:center; font-size:23px; font-weight:500;
+       color:var(--dim); letter-spacing:-0.01em; opacity:0; transform:translateY(8px); transition:opacity .6s, transform .6s;}
+  #cap.show{opacity:1; transform:none;}
+  #cap b{color:var(--ink); font-weight:600;}
+
+  /* cursor */
+  #cursor{position:absolute; width:22px; height:22px; left:0; top:0; opacity:0; z-index:50;
+          transition:transform 1.05s cubic-bezier(.4,.1,.2,1), opacity .4s; filter:drop-shadow(0 3px 6px rgba(0,0,0,.5));}
+  #cursor.show{opacity:1;}
+  #cursor.tap{transform:scale(.82) translate(var(--x),var(--y)) !important;}
+
+  /* logo scene */
+  #logo{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; opacity:0; transition:opacity 1s ease;}
+  #logo.show{opacity:1;}
+  #logo .mark{font-size:120px; font-weight:700; letter-spacing:.06em; background:linear-gradient(180deg,#fff,#9aa0aa);
+              -webkit-background-clip:text; background-clip:text; color:transparent;}
+  #logo .full{font-size:26px; font-weight:500; color:var(--dim); letter-spacing:.02em;}
+  #logo .tag{margin-top:26px; font-size:20px; color:var(--ink); font-weight:500;}
+  #logo .url{margin-top:40px; font-size:15px; color:var(--faint); font-family:var(--mono); letter-spacing:.04em;}
+  .fadeout{opacity:0 !important; transition:opacity .8s ease;}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="key"></div>
+
+  <div id="demo">
+    <div class="card" id="card">
+      <h1>Upload your document</h1>
+      <p class="hint">Choose a PDF, then upload it.</p>
+      <div class="row">
+        <button class="btn" id="choose">Choose file</button>
+        <span id="fname">No file selected</span>
+      </div>
+      <div class="row col">
+        <button class="btn" id="upload" disabled>Upload</button>
+        <div class="barwrap" id="barwrap"><div id="bar"></div></div>
+        <div id="pct">0%</div>
+      </div>
+      <div id="banner"></div>
+      <div id="sense"></div>
+    </div>
+
+    <div class="rail" id="rail">
+      <div class="rtitle">what the blind model receives</div>
+      <div id="rnodes"></div>
+      <div id="revents"></div>
+    </div>
+  </div>
+
+  <div id="cap"></div>
+
+  <svg id="cursor" viewBox="0 0 24 24" fill="none"><path d="M4 2l6 16 2.5-6.5L19 9 4 2z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg>
+
+  <div id="logo">
+    <div class="mark">ESP</div>
+    <div class="full">Echo-Skeleton Perception</div>
+    <div class="tag">Perception without vision.</div>
+    <div class="url">badtheorylabs.com</div>
+  </div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+// ---------- keynote lines ----------
+async function keyline(html,{hold=1500,cls="",clear=true}={}){
+  const key=$("#key"); const el=document.createElement("div");
+  el.className="kline "+cls; el.innerHTML=html; key.appendChild(el);
+  await sleep(40); el.classList.add("show"); await sleep(hold);
+  if(clear){ el.classList.remove("show"); await sleep(700); el.remove(); }
+  return el;
+}
+async function keygroup(lines,{hold=1400}={}){ // stacked lines that appear then clear together
+  const key=$("#key"); const els=lines.map(l=>{const e=document.createElement("div");e.className="kline "+(l.cls||"");e.innerHTML=l.t;key.appendChild(e);return e;});
+  for(const e of els){ await sleep(120); e.classList.add("show"); }
+  await sleep(hold);
+  els.forEach(e=>e.classList.remove("show")); await sleep(700); els.forEach(e=>e.remove());
+}
+
+// ---------- perception geometry ----------
+function box(el){ const c=$("#card").getBoundingClientRect(); const r=el.getBoundingClientRect();
+  return {x:r.left-c.left-6,y:r.top-c.top-6,w:r.width+12,h:r.height+12,cx:r.left+r.width/2,cy:r.top+r.height/2}; }
+function drawNode(id,el,label){ const b=box(el); const n=document.createElement("div"); n.className="node"; n.id="nd"+id;
+  n.style.cssText=`left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`;
+  n.innerHTML=`<span class="tag">node ${id} · ${label}</span>`; $("#sense").appendChild(n); return n; }
+function ping(el){ const b=box(el); const p=document.createElement("div"); p.className="ping";
+  p.style.cssText=`left:${b.cx - $("#card").getBoundingClientRect().left -4}px;top:${b.cy - $("#card").getBoundingClientRect().top -4}px;animation:ping .9s ease-out forwards`;
+  $("#sense").appendChild(p); setTimeout(()=>p.remove(),900); }
+
+async function moveCursor(el,{tap=true}={}){
+  const cur=$("#cursor"); const r=el.getBoundingClientRect();
+  const x=r.left+r.width/2-4, y=r.top+r.height/2-2;
+  cur.style.setProperty("--x",x+"px"); cur.style.setProperty("--y",y+"px");
+  cur.classList.add("show"); cur.style.transform=`translate(${x}px,${y}px)`;
+  await sleep(1100);
+  if(tap){ cur.classList.add("tap"); await sleep(150); cur.classList.remove("tap"); await sleep(120); }
+}
+
+// ---------- caption ----------
+async function cap(html,{hold=1500,clear=false}={}){
+  const c=$("#cap"); c.innerHTML=html; c.classList.add("show"); await sleep(hold);
+  if(clear){ c.classList.remove("show"); await sleep(500); }
+}
+
+// ---------- rail (skeleton text) ----------
+function railNode(id,aff,text,cls=""){ const d=document.createElement("div"); d.className="rn "+cls; d.id="rn"+id;
+  d.innerHTML=`node ${id} &nbsp;<span class="aff">${aff.padEnd(9)}</span> "${text}"`; $("#rnodes").appendChild(d);
+  requestAnimationFrame(()=>d.classList.add("in")); return d; }
+async function railEvent(text){ const d=document.createElement("div"); d.className="ev"; d.textContent="↳ "+text;
+  $("#revents").appendChild(d); requestAnimationFrame(()=>d.classList.add("in")); await sleep(500); }
+function clearRail(){ $("#rnodes").innerHTML=""; $("#revents").innerHTML=""; }
+
+// app state helpers (mirrors the real upload.html)
+const setFname=t=>$("#fname").textContent=t;
+const enableUpload=()=>{$("#upload").disabled=false; $("#upload").classList.add("on");};
+async function runProgress(){ $("#upload").textContent="Uploading…"; $("#barwrap").style.display="block"; $("#pct").style.display="block";
+  for(const p of [20,40,60,80,100]){ $("#bar").style.width=p+"%"; $("#pct").textContent=p+"%"; await sleep(360);} await sleep(250);
+  $("#barwrap").style.display="none"; $("#pct").style.display="none"; }
+function showBanner(){ const b=$("#banner"); b.style.display="block"; b.textContent="Upload complete. Document ID 8842."; $("#upload").textContent="Upload"; }
+
+// ============================ SEQUENCE ============================
+async function run(){
+  await sleep(700);
+
+  // Act 1 — the claim
+  await keyline("This AI cannot see.",{hold:2000,cls:"big"});
+  await keygroup([{t:"No camera."},{t:"No screenshots."},{t:"No pixels.",cls:"accent"}],{hold:1700});
+
+  // Act 2 — the turn
+  await keygroup([{t:"Yet it just used this app."},{t:"On its own.",cls:"sub"}],{hold:1700});
+
+  // reveal the app
+  $("#demo").classList.add("show"); await sleep(1300);
+
+  // build perception on the real controls
+  const nChoose=drawNode(2,$("#choose"),"clickable");
+  const nUpload=drawNode(5,$("#upload"),"disabled");
+  railNode(1,"inert",'Upload your document');
+  railNode(2,"clickable",'Choose file',"hot");
+  railNode(3,"inert",'No file selected');
+  railNode(5,"disabled",'Upload');
+  await cap("It doesn’t look. It <b>senses</b> the screen’s skeleton.",{hold:2200,clear:true});
+
+  // Step 1 — it senses one clickable region, probes, clicks
+  await cap("Five regions. One <b>affords a click</b>.",{hold:1600});
+  ping($("#choose")); nChoose.classList.add("lit"); await sleep(700);
+  await moveCursor($("#choose"));
+  setFname("report.pdf"); enableUpload();
+  $("#rn3").className="rn in new"; $("#rn3").innerHTML=`node 3 &nbsp;<span class="aff">inert    </span> "report.pdf"`;
+  $("#rn5").className="rn in new"; $("#rn5").innerHTML=`node 5 &nbsp;<span class="aff">clickable</span> "Upload"`;
+  nUpload.querySelector(".tag").textContent="node 5 · clickable";
+  await railEvent('changed: "No file selected" → "report.pdf"');
+  await railEvent('changed: Upload  disabled → clickable');
+  await cap("The world changed. It <b>feels the delta</b> — no re-scan.",{hold:2400,clear:true});
+
+  // Step 2 — now Upload affords a click
+  nChoose.classList.remove("lit"); ping($("#upload")); nUpload.classList.add("lit"); await sleep(700);
+  await cap("Now <b>Upload</b> answers back.",{hold:1500});
+  await moveCursor($("#upload"));
+  nUpload.classList.remove("lit");
+  await runProgress();
+
+  // Step 3 — confirmation appears, it reads it, verifies from real state
+  showBanner();
+  const nBanner=drawNode(6,$("#banner"),"appeared"); nBanner.classList.add("done");
+  railNode(6,"inert",'Upload complete. Document ID 8842.',"new");
+  await railEvent('appeared: "Upload complete. Document ID 8842."');
+  await cap("A new region <b>appears</b>. It reads the confirmation.",{hold:2400,clear:true});
+  await cap('Verified against the real page — <b class="gaccent">success</b>.',{hold:2000,clear:true});
+
+  // Act 3 — the truth
+  $("#demo").classList.add("fadeout"); $("#cursor").classList.remove("show"); await sleep(900);
+  $("#demo").style.display="none"; $("#demo").classList.remove("fadeout");
+  await keyline("It never saw a single pixel.",{hold:2400,cls:"big"});
+
+  // Act 4 — the name
+  $("#logo").classList.add("show"); await sleep(200);
+  const mk=$("#logo .mark");
+  await sleep(3200);
+
+  window.__ESP_DONE=true; document.title="DONE";
+}
+run();
+</script>
+</body>
+</html>

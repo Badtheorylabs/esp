@@ -1,0 +1,20 @@
+\section{Failure Modes We Expect}
+\label{sec:failure}
+
+A thesis that cannot say where it dies is not falsifiable. These are the six places we expect \esp{} to be attacked, with our honest read on each.
+
+\begin{enumerate}
+  \item \textbf{Skeleton fuzz.} Recursive decomposition segments by \emph{appearance}, and cell boundaries are not element boundaries. A gradient hero image over-segments; a flat card holding three controls under-segments. Probing partly rescues this --- affordances cluster where controls are regardless of cell edges --- but a skeleton that carves a button in half will confuse a blind model that a screenshot would not. Mitigation is snapping cell boundaries to strong edges before probing; whether that is enough is empirical.
+
+  \item \textbf{Lying echoes.} The cursor-change convention is a convention, not a contract. Some clickable elements never change the cursor (bare \texttt{onClick} on a \texttt{div}); some inert elements do. Affordance flags will therefore carry false positives and false negatives, and a blind model cannot cross-check them against appearance. We expect to need a confidence field on affordances and a reasoner tolerant of occasional wrong flags.
+
+  \item \textbf{OCR noise.} Stylized fonts, low contrast, overlapping text, and non-Latin scripts will misread, and a blind model cannot eyeball-correct a garbled label the way a person glancing at the button would. This is the sharpest limit on Pass 2 and the strongest argument for keeping a vision fallback available for text specifically, even in an otherwise imageless system.
+
+  \item \textbf{Probe latency.} Hover sweeps are serial and can cost hundreds of milliseconds each; a probe-hostile page with hundreds of ambiguous cells could take seconds to skeleton. The cost amortizes across a session (probe once, know forever), but first-glance latency on a fresh complex page is a real tax that H2's wall-clock metric will expose rather than hide.
+
+  \item \textbf{Event floods.} Salience filtering is a heuristic, and heuristics have adversaries. A page that animates genuine content --- a live-updating dashboard, a stock ticker that is also the task target --- forces a choice between muting information the agent needs and drowning the agent in it. We do not have a principled solution, only a tunable threshold, and we expect T3 to punish it.
+
+  \item \textbf{The hard ceiling.} Some tasks are irreducibly visual: interpreting a chart, judging whether two colors match, reading text baked into an image, solving a CAPTCHA designed to defeat exactly this pipeline. \esp{} does not address these and we will not pretend otherwise. The honest question is not whether a visual ceiling exists --- it does --- but how large the non-visual majority of real computer work is beneath it. Our experiments measure that majority incidentally, and if it turns out to be small, that is a finding against the whole thesis and we will report it as one.
+\end{enumerate}
+
+The through-line: \esp{} trades the generality of vision for the cheapness of mechanism, and every failure mode above is a facet of that one trade. The thesis is the wager that, for the work people actually automate, the trade is worth it.

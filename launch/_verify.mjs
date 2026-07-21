@@ -1,0 +1,21 @@
+import { chromium } from "playwright";
+import { pathToFileURL } from "node:url";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const PAGE = pathToFileURL(path.join(ROOT, "launch/hero.html")).href;
+const SHOT = path.join(ROOT, "launch/frames_hero"); mkdirSync(SHOT, { recursive: true });
+const b = await chromium.launch();
+const c = await b.newContext({ viewport:{width:1280,height:720}, deviceScaleFactor:2 });
+const p = await c.newPage();
+const errs=[]; p.on("console", m=>{ if(m.type()==="error") errs.push(m.text()); });
+p.on("pageerror", e=>errs.push("PAGEERROR: "+e.message));
+const t0=Date.now();
+await p.goto(PAGE);
+const marks=[7000,13000,19000,23000,26000];
+for(const m of marks){ const w=m-(Date.now()-t0); if(w>0) await p.waitForTimeout(w);
+  await p.screenshot({path:path.join(SHOT,`h_${String(m).padStart(5,"0")}.png`)}); }
+await p.waitForFunction(()=>window.__ESP_DONE===true,null,{timeout:60000}).catch(()=>{});
+console.log("TOTAL DURATION:", ((Date.now()-t0)/1000).toFixed(1)+"s");
+console.log("ERRORS:", errs.length? errs.slice(0,8):"none");
+await b.close();

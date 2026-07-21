@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>ESP — the inversion</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;}
+  #cap{position:fixed;left:0;right:0;bottom:58px;text-align:center;color:#eef2f6;
+       font:600 26px/1.25 -apple-system,"SF Pro Display",Inter,sans-serif;letter-spacing:-.02em;
+       opacity:0;transition:opacity .6s;text-shadow:0 2px 20px #000;pointer-events:none;}
+  #cap.show{opacity:1;} #cap b{color:#5fe3a0;} #cap .r{color:#ff6b5f;}
+  .mono{font-family:"SF Mono",Menlo,monospace;}
+</style>
+</head>
+<body>
+<canvas id="c" width="1280" height="720"></canvas>
+<div id="cap"></div>
+<script>
+const cv=document.getElementById("c"),ctx=cv.getContext("2d"),W=1280,H=720;
+const cap=document.getElementById("cap"),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const ease=t=>t<0?0:t>1?1:t*t*(3-2*t), lerp=(a,b,t)=>a+(b-a)*Math.max(0,Math.min(1,t));
+
+// skeleton (quadtree) for the ESP side
+function decodeGray(id){const{data,width,height}=id;const g=new Uint8Array(width*height);
+  for(let i=0,p=0;i<data.length;i+=4,p++)g[p]=(data[i]*77+data[i+1]*150+data[i+2]*29)>>8;return g;}
+function variance(g,w,x0,y0,x1,y1){let s=0,sq=0,n=0;const st=Math.max(1,Math.floor(Math.min(x1-x0,y1-y0)/9));
+  for(let y=y0;y<y1;y+=st)for(let x=x0;x<x1;x+=st){const v=g[y*w+x];s+=v;sq+=v*v;n++;}if(!n)return 0;const m=s/n;return sq/n-m*m;}
+function quad(g,w,h){const out=[];(function sp(x0,y0,x1,y1,d){const bw=x1-x0,bh=y1-y0,v=variance(g,w,x0,y0,x1,y1);
+  if(bw<=16||bh<=16||v<80){if(v>=80)out.push({x0,y0,x1,y1,d});return;}const mx=(x0+x1)>>1,my=(y0+y1)>>1;
+  sp(x0,y0,mx,my,d+1);sp(mx,y0,x1,my,d+1);sp(x0,my,mx,y1,d+1);sp(mx,my,x1,y1,d+1);})(0,0,w,h,0);return out;}
+
+let IMG=null,IW,IH,skel=[],ready=false;
+const img=new Image();
+img.onload=()=>{IMG=img;IW=img.naturalWidth;IH=img.naturalHeight;
+  const oc=document.createElement("canvas");oc.width=IW;oc.height=IH;const o=oc.getContext("2d");o.drawImage(img,0,0);
+  skel=quad(decodeGray(o.getImageData(0,0,IW,IH)),IW,IH); ready=true; run();};
+img.src="assets/app.png";
+
+// ---- state ----
+let frames=[], particles=[], deltas=[], redTok=0, greenTok=0, inverted=false, imploded=false;
+const AR=IW>0?IH/IW:0.55;
+const SHOT_W=360, SHOT_H=()=>SHOT_W*AR;
+
+function drawShot(f,alpha){
+  ctx.save(); ctx.globalAlpha=alpha; ctx.translate(f.x,f.y); ctx.rotate(f.rot);
+  ctx.shadowColor="rgba(255,90,70,0.5)"; ctx.shadowBlur=24;
+  ctx.drawImage(IMG, -SHOT_W/2, -SHOT_H()/2, SHOT_W, SHOT_H());
+  // hot tint
+  ctx.globalAlpha=alpha*0.22; ctx.fillStyle="#ff5a46"; ctx.fillRect(-SHOT_W/2,-SHOT_H()/2,SHOT_W,SHOT_H());
+  ctx.globalAlpha=alpha; ctx.shadowBlur=0; ctx.strokeStyle="rgba(255,120,100,0.8)"; ctx.lineWidth=1.5;
+  ctx.strokeRect(-SHOT_W/2,-SHOT_H()/2,SHOT_W,SHOT_H());
+  ctx.fillStyle="#ffb4aa"; ctx.font='600 13px "SF Mono",Menlo,monospace'; ctx.textAlign="left";
+  ctx.fillText("screenshot · ~1,600 tok", -SHOT_W/2+8, SHOT_H()/2-10);
+  ctx.restore();
+}
+
+function implode(){ // sample the top screenshot into particles
+  imploded=true; const cx=W*0.5, cy=H*0.44;
+  for(let i=0;i<520;i++){ const a=Math.random()*6.28,r=Math.random()*260;
+    particles.push({x:cx+Math.cos(a)*r*0.6,y:cy+Math.sin(a)*r*0.4,vx:Math.cos(a)*(3+Math.random()*7),vy:Math.sin(a)*(3+Math.random()*7)-2,life:1,col:Math.random()<0.5?"#ff6b5f":"#ffd0c8"}); }
+}
+function drawParticles(){ for(const p of particles){ if(p.life<=0)continue; p.x+=p.vx;p.y+=p.vy;p.vy+=0.06;p.life-=0.02;
+  ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.col;ctx.fillRect(p.x,p.y,2,2);} ctx.globalAlpha=1; }
+
+function drawSkeleton(cx,cy,scale,alpha){
+  ctx.save(); ctx.globalAlpha=alpha; ctx.lineWidth=1;
+  const ox=cx-IW*scale/2, oy=cy-IH*scale/2;
+  for(const c of skel){ const click=((c.y0+c.y1)/2>384&&(c.y0+c.y1)/2<482)||((c.y0+c.y1)/2>250&&(c.y0+c.y1)/2<362&&(c.x0+c.x1)/2<430);
+    ctx.strokeStyle=click?"rgba(90,160,255,0.95)":"rgba(120,200,255,0.4)";
+    ctx.shadowColor=click?"rgba(90,160,255,0.7)":"rgba(0,0,0,0)"; ctx.shadowBlur=click?6:0;
+    ctx.strokeRect(ox+c.x0*scale, oy+c.y0*scale, (c.x1-c.x0)*scale, (c.y1-c.y0)*scale); }
+  ctx.restore(); ctx.shadowBlur=0; ctx.globalAlpha=1;
+}
+
+// cost gauge (right side): red = screenshot cost, green = ESP cost
+function drawGauge(t){
+  const gx=W-150, gy0=140, gh=440;
+  ctx.save(); ctx.font='600 12px "SF Mono",Menlo,monospace'; ctx.textAlign="left";
+  ctx.fillStyle="rgba(255,255,255,0.35)"; ctx.fillText("PERCEPTION COST", gx-6, gy0-20);
+  // frame
+  ctx.strokeStyle="rgba(255,255,255,0.12)"; ctx.strokeRect(gx, gy0, 26, gh);
+  const redFrac=Math.min(1, redTok/16000);
+  const rh=gh*redFrac; const dim=inverted?0.4:1;
+  ctx.fillStyle=`rgba(255,90,70,${0.85*dim})`; ctx.fillRect(gx, gy0+gh-rh, 26, rh);
+  ctx.fillStyle=`rgba(255,150,140,${dim})`; ctx.fillText((redTok).toLocaleString()+" tok", gx-2, gy0+gh-rh-8);
+  if(inverted){
+    const gFrac=Math.min(1, greenTok/16000); const gh2=Math.max(2,gh*gFrac);
+    ctx.fillStyle="rgba(70,225,140,0.95)"; ctx.fillRect(gx+34, gy0+gh-gh2, 26, gh2);
+    ctx.strokeStyle="rgba(255,255,255,0.12)"; ctx.strokeRect(gx+34, gy0, 26, gh);
+    ctx.fillStyle="rgba(120,240,180,1)"; ctx.fillText(greenTok+" tok", gx+30, gy0+gh-gh2-8);
+    ctx.fillStyle="rgba(255,120,110,0.6)"; ctx.fillText("screenshots", gx-2, gy0+gh+22);
+    ctx.fillStyle="rgba(120,240,180,0.9)"; ctx.fillText("ESP", gx+34, gy0+gh+22);
+  }
+  ctx.restore();
+}
+
+function drawDeltas(){
+  ctx.save(); ctx.font='500 15px "SF Mono",Menlo,monospace'; ctx.textAlign="left";
+  for(const d of deltas){ const a=Math.min(1,(perf()-d.t0)/400); ctx.globalAlpha=a*0.95;
+    ctx.fillStyle=d.big?"#5fe3a0":"#bfe9d4"; ctx.fillText(d.txt, W*0.47, d.y); }
+  ctx.restore(); ctx.globalAlpha=1;
+}
+
+function vignette(){const g=ctx.createRadialGradient(W/2,H/2,H*0.2,W/2,H/2,H*0.85);
+  g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"rgba(0,0,0,0.55)");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);}
+let grainTile=null;function grain(){if(!grainTile){const tc=document.createElement("canvas");tc.width=tc.height=150;const gg=tc.getContext("2d");
+  const id=gg.createImageData(150,150);for(let i=0;i<id.data.length;i+=4){const v=Math.random()*255;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=12;}gg.putImageData(id,0,0);grainTile=tc;}
+  ctx.globalAlpha=.5;ctx.fillStyle=ctx.createPattern(grainTile,"repeat");ctx.fillRect(0,0,W,H);ctx.globalAlpha=1;}
+
+let T0=performance.now(); const perf=()=>performance.now()-T0;
+let lastShot=0, lastDelta=0;
+function frame(){
+  const t=perf(); ctx.fillStyle="#05070b"; ctx.fillRect(0,0,W,H);
+
+  // PHASE 1: screenshot spam 1000..5000
+  if(t>1000 && t<5200 && !inverted){
+    if(t-lastShot>430 && frames.length<9){ lastShot=t;
+      frames.push({x:W*0.5+(Math.random()-.5)*70, y:H*0.44+(Math.random()-.5)*40, rot:(Math.random()-.5)*0.16});
+      redTok+=1600; }
+  }
+  if(!imploded) for(let i=0;i<frames.length;i++){ const f=frames[i]; drawShot(f, i>=frames.length-1?1:0.82); }
+
+  // INVERSION at 5200
+  if(t>5200 && !inverted){ inverted=true; implode(); }
+  if(imploded) drawParticles();
+
+  // PHASE 2: ESP 6000..
+  if(t>6000){
+    const a=ease((t-6000)/700);
+    drawSkeleton(W*0.26, H*0.40, 0.50, a*0.95);
+    ctx.save();ctx.globalAlpha=a;ctx.font='600 13px "SF Mono",Menlo,monospace';ctx.fillStyle="rgba(150,200,255,0.9)";ctx.textAlign="center";
+    ctx.fillText("skeleton once · then ~10 tok per change", W*0.26, H*0.40+IH*0.50/2+22);ctx.restore();
+    // deltas trickle (right of the skeleton, no overlap)
+    if(t>6800 && t-lastDelta>520 && deltas.length<7){ lastDelta=t;
+      const msgs=['changed(node3) "report.pdf"','changed(node4) disabled→clickable','changed(node5) "0%"→"58%"','changed(node5) "58%"→"100%"','appeared(node6) "Upload complete."','done(success)'];
+      const k=deltas.length; deltas.push({txt:'Δ '+(msgs[k]||'…'), y:H*0.30+k*30, t0:t, big:k>=4}); greenTok+=10; }
+  }
+
+  drawDeltas();
+  drawGauge(t);
+  vignette(); grain();
+  if(t<12500) requestAnimationFrame(frame);
+}
+
+async function say(html,ms){cap.innerHTML=html;cap.classList.add("show");await sleep(ms);cap.classList.remove("show");await sleep(400);}
+async function run(){
+  requestAnimationFrame(frame);
+  await sleep(1000);
+  await say("Every computer-use agent sees the same way.",2100);
+  await say('It <span class="r">re-photographs</span> a screen that barely changed. Every step.',2300);
+  await sleep(600);                    // inversion ~5.2s
+  await say("We built the opposite.",1700);
+  await say("Send the screen <b>once</b>. Then only what <b>changed</b>.",2400);
+  await say('<span class="mono">Perception stops being the bill.</span>',2200);
+  await sleep(500);
+  window.__ESP_DONE=true; document.title="DONE";
+}
+</script>
+</body>
+</html>
